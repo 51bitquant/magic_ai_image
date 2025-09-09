@@ -5,11 +5,15 @@ import { generateId } from '../utils/imageUtils';
 import { Generation, Edit, Asset } from '../types';
 
 export const useImageGeneration = () => {
-  const { addGeneration, setIsGenerating, setCanvasImage, setCurrentProject, currentProject } = useAppStore();
+  const { addGeneration, setIsGenerating, setCanvasImage, setCurrentProject, currentProject, apiKey, setShowApiKeyModal } = useAppStore();
 
   const generateMutation = useMutation({
     mutationFn: async (request: GenerationRequest) => {
-      const images = await geminiService.generateImage(request);
+      if (!apiKey) {
+        setShowApiKeyModal(true);
+        throw new Error('API key is required');
+      }
+      const images = await geminiService.generateImage(request, apiKey);
       return images;
     },
     onMutate: () => {
@@ -99,11 +103,19 @@ export const useImageEditing = () => {
     selectedGenerationId,
     currentProject,
     seed,
-    temperature 
+    temperature,
+    apiKey,
+    setShowApiKeyModal,
+    uploadedImages
   } = useAppStore();
 
   const editMutation = useMutation({
     mutationFn: async (instruction: string) => {
+      if (!apiKey) {
+        setShowApiKeyModal(true);
+        throw new Error('API key is required');
+      }
+      
       // Always use canvas image as primary target if available, otherwise use first uploaded image
       const sourceImage = canvasImage || uploadedImages[0];
       if (!sourceImage) throw new Error('No image to edit');
@@ -211,7 +223,7 @@ export const useImageEditing = () => {
         seed
       };
       
-      const images = await geminiService.editImage(request);
+      const images = await geminiService.editImage(request, apiKey);
       return { images, maskedReferenceImage };
     },
     onMutate: () => {

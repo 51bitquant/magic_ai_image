@@ -250,7 +250,7 @@ export const ImageCanvas: React.FC = () => {
             <div className="text-center">
               <div className="text-6xl mb-4">🍌</div>
               <h2 className="text-xl font-medium text-gray-300 mb-2">
-                Welcome to Nano Banana Framework
+                Welcome to Magic AI Editor
               </h2>
               <p className="text-gray-500 max-w-md">
                 {selectedTool === 'generate' 
@@ -347,21 +347,13 @@ export const ImageCanvas: React.FC = () => {
             )}
           </div>
           
-          <div className="flex items-center space-x-2">
+          <div className="flex items-center justify-center space-x-2">
             <span className="text-xs text-gray-500">
-              © 2025 Mark Fulton - 
-              <a
-                href="https://www.reinventing.ai/"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="text-yellow-400 hover:text-yellow-300 transition-colors ml-1"
-              >
-                Reinventing.AI Solutions
-              </a>
+              © 2025 Lin
             </span>
             <span className="text-gray-600 hidden md:inline">•</span>
             <span className="text-yellow-400 hidden md:inline">⚡</span>
-            <span className="hidden md:inline">Powered by Gemini 2.5 Flash Image</span>
+            <span className="hidden md:inline">Powered by React and Gemini</span>
           </div>
         </div>
       </div>

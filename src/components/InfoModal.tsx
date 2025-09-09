@@ -16,7 +16,7 @@ export const InfoModal: React.FC<InfoModalProps> = ({ open, onOpenChange }) => {
         <Dialog.Content className="fixed top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2 bg-gray-900 border border-gray-700 rounded-lg p-6 w-full max-w-4xl z-50">
           <div className="flex items-center justify-between mb-4">
             <Dialog.Title className="text-lg font-semibold text-gray-100">
-              About Nano Banana AI Image Editor
+              About Magic AI Editor
             </Dialog.Title>
             <Dialog.Close asChild>
               <Button variant="ghost" size="icon" className="h-6 w-6">
@@ -29,15 +29,9 @@ export const InfoModal: React.FC<InfoModalProps> = ({ open, onOpenChange }) => {
             <div className="space-y-3 text-sm text-gray-300">
               <p>
                 Developed by{' '}
-                <a
-                  href="https://markfulton.com"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="text-yellow-400 hover:text-yellow-300 transition-colors font-semibold"
-                >
-                  Mark Fulton
-                  <ExternalLink className="h-3 w-3 inline ml-1" />
-                </a>
+                <span className="text-yellow-400 font-semibold">
+                  Lin
+                </span>
               </p>
               
               <div className="grid grid-cols-1 md:grid-cols-2 gap-6">

@@ -1,9 +1,5 @@
 import { GoogleGenAI } from '@google/genai';
 
-// Note: In production, this should be handled via a backend proxy
-const API_KEY = import.meta.env.VITE_GEMINI_API_KEY || 'demo-key';
-const genAI = new GoogleGenAI({ apiKey: API_KEY });
-
 export interface GenerationRequest {
   prompt: string;
   referenceImages?: string[]; // base64 array
@@ -26,9 +22,24 @@ export interface SegmentationRequest {
 }
 
 export class GeminiService {
-  async generateImage(request: GenerationRequest): Promise<string[]> {
+  private createGenAI(apiKey: string): GoogleGenAI {
+    return new GoogleGenAI({ apiKey });
+  }
+
+  // Force cache bust - updated at 2025-01-27 15:30
+  private version = "2025-01-27-15-30";
+
+  async generateImage(request: GenerationRequest, apiKey: string): Promise<string[]> {
+    console.log('🔥 NEW generateImage method called - version:', this.version);
     try {
-      const contents: any[] = [{ text: request.prompt }];
+      if (!apiKey) {
+        throw new Error('API key is required');
+      }
+
+      const genAI = this.createGenAI(apiKey);
+      
+      // Build the contents array for the API call
+      const contents = [{ text: request.prompt }];
       
       // Add reference images if provided
       if (request.referenceImages && request.referenceImages.length > 0) {
@@ -42,28 +53,141 @@ export class GeminiService {
         });
       }
 
-      const response = await genAI.models.generateContent({
-        model: "gemini-2.5-flash-image-preview",
-        contents,
-      });
-
-      const images: string[] = [];
-
-      for (const part of response.candidates[0].content.parts) {
-        if (part.inlineData) {
-          images.push(part.inlineData.data);
+      console.log('Attempting API call with contents:', JSON.stringify(contents, null, 2));
+      
+      // First, let's list available models to see what's actually available
+      try {
+        console.log('📋 Listing available models...');
+        const modelsList = await genAI.models.list();
+        console.log('Available models:', JSON.stringify(modelsList, null, 2));
+      } catch (listError) {
+        console.log('Could not list models:', listError);
+      }
+      
+      // Try different approaches and model names
+      const attempts = [
+        {
+          method: 'generateImages',
+          models: [
+            "gemini-2.5-flash-image-preview",
+            "gemini-2.0-flash-image-preview", 
+            "gemini-1.5-flash-image-preview",
+            "imagen-3.0-generate-001",
+            "imagen-3.0-fast-generate-001"
+          ]
+        },
+        {
+          method: 'generateContent',
+          models: [
+            "gemini-2.5-flash-image-preview",
+            "gemini-2.0-flash-image-preview",
+            "gemini-1.5-flash-image-preview"
+          ]
+        }
+      ];
+      
+      let lastError = null;
+      
+      for (const attempt of attempts) {
+        for (const modelName of attempt.models) {
+          try {
+            console.log(`🔄 Trying ${attempt.method} with model: ${modelName}`);
+            
+            let response;
+            if (attempt.method === 'generateImages') {
+              response = await genAI.models.generateImages({
+                model: modelName,
+                contents: contents,
+              });
+            } else {
+              response = await genAI.models.generateContent({
+                model: modelName,
+                contents: contents,
+              });
+            }
+            
+            console.log(`✅ Success with ${attempt.method} and model: ${modelName}`);
+            return await this.processImageResponse(response);
+          } catch (error) {
+            console.log(`❌ Failed with ${attempt.method} and model ${modelName}:`, error);
+            lastError = error;
+            continue;
+          }
         }
       }
-
-      return images;
+      
+      // If all attempts failed, throw the last error
+      throw lastError;
     } catch (error) {
       console.error('Error generating image:', error);
+      if (error instanceof Error && error.message.includes('API_KEY_INVALID')) {
+        throw new Error('Invalid API key. Please check your Gemini API key and try again.');
+      }
+      if (error instanceof Error && error.message.includes('not found')) {
+        throw new Error('❌ Image Generation Not Available\n\nThis application requires Vertex AI access for image generation, but you\'re using a Google AI Studio API key.\n\n🔧 Solutions:\n• Use Vertex AI with a Google Cloud project\n• Or integrate a different image generation service like DALL-E 3\n\nGoogle AI Studio API keys only support text generation, not image generation.');
+      }
       throw new Error('Failed to generate image. Please try again.');
     }
   }
 
-  async editImage(request: EditRequest): Promise<string[]> {
+  private async processImageResponse(response: any): Promise<string[]> {
+    console.log('Full API response:', JSON.stringify(response, null, 2));
+    console.log('Response type:', typeof response);
+    console.log('Response keys:', response ? Object.keys(response) : 'response is null/undefined');
+
+    if (!response) {
+      throw new Error('API returned null/undefined response');
+    }
+
+    if (!response.candidates) {
+      console.log('No candidates in response. Available keys:', Object.keys(response));
+      throw new Error('No candidates property in API response');
+    }
+
+    if (response.candidates.length === 0) {
+      throw new Error('Empty candidates array from API');
+    }
+
+    const candidate = response.candidates[0];
+    console.log('First candidate:', JSON.stringify(candidate, null, 2));
+    
+    if (!candidate) {
+      throw new Error('First candidate is null/undefined');
+    }
+
+    if (!candidate.content) {
+      console.log('No content in candidate. Available keys:', Object.keys(candidate));
+      throw new Error('No content property in candidate');
+    }
+
+    if (!candidate.content.parts) {
+      console.log('No parts in content. Available keys:', Object.keys(candidate.content));
+      throw new Error('No parts property in candidate.content');
+    }
+
+    const images: string[] = [];
+
+    // Extract images from response parts
+    for (const part of candidate.content.parts) {
+      console.log('Processing part:', JSON.stringify(part, null, 2));
+      if (part.inlineData) {
+        images.push(part.inlineData.data);
+      }
+    }
+
+    if (images.length === 0) {
+      throw new Error('No images returned from API. The model may have returned only text.');
+    }
+
+    return images;
+  }
+
+  async editImage(request: EditRequest, apiKey: string): Promise<string[]> {
     try {
+      if (!apiKey) {
+        throw new Error('API key is required');
+      }
+
       const contents = [
         { text: this.buildEditPrompt(request) },
         {
@@ -95,28 +219,54 @@ export class GeminiService {
         });
       }
 
-      const response = await genAI.models.generateContent({
+      const genAI = this.createGenAI(apiKey);
+      
+      // Use the editImage method for image editing
+      const response = await genAI.models.editImage({
         model: "gemini-2.5-flash-image-preview",
-        contents,
+        contents: contents,
       });
+
+      if (!response || !response.candidates || response.candidates.length === 0) {
+        throw new Error('No candidates returned from API');
+      }
+
+      const candidate = response.candidates[0];
+      if (!candidate || !candidate.content || !candidate.content.parts) {
+        throw new Error('Invalid response structure from API');
+      }
 
       const images: string[] = [];
 
-      for (const part of response.candidates[0].content.parts) {
+      for (const part of candidate.content.parts) {
         if (part.inlineData) {
           images.push(part.inlineData.data);
         }
       }
 
+      if (images.length === 0) {
+        throw new Error('No images returned from API. The model may have returned only text.');
+      }
+
       return images;
     } catch (error) {
       console.error('Error editing image:', error);
+      if (error instanceof Error && error.message.includes('API_KEY_INVALID')) {
+        throw new Error('Invalid API key. Please check your Gemini API key and try again.');
+      }
+      if (error instanceof Error && error.message.includes('only supported by the Vertex AI')) {
+        throw new Error('❌ Image Editing Not Available\n\nThis application requires Vertex AI access for image editing, but you\'re using a Google AI Studio API key.\n\n🔧 Solutions:\n• Use Vertex AI with a Google Cloud project and service account\n• Or integrate a different image editing service\n\nGoogle AI Studio API keys only support text generation, not image editing.');
+      }
       throw new Error('Failed to edit image. Please try again.');
     }
   }
 
-  async segmentImage(request: SegmentationRequest): Promise<any> {
+  async segmentImage(request: SegmentationRequest, apiKey: string): Promise<any> {
     try {
+      if (!apiKey) {
+        throw new Error('API key is required');
+      }
+
       const prompt = [
         { text: `Analyze this image and create a segmentation mask for: ${request.query}
 
@@ -140,6 +290,7 @@ Only segment the specific object or region requested. The mask should be a binar
         },
       ];
 
+      const genAI = this.createGenAI(apiKey);
       const response = await genAI.models.generateContent({
         model: "gemini-2.5-flash-image-preview",
         contents: prompt,
@@ -149,6 +300,9 @@ Only segment the specific object or region requested. The mask should be a binar
       return JSON.parse(responseText);
     } catch (error) {
       console.error('Error segmenting image:', error);
+      if (error instanceof Error && error.message.includes('API_KEY_INVALID')) {
+        throw new Error('Invalid API key. Please check your Gemini API key and try again.');
+      }
       throw new Error('Failed to segment image. Please try again.');
     }
   }
@@ -167,3 +321,6 @@ Preserve image quality and ensure the edit looks professional and realistic.`;
 }
 
 export const geminiService = new GeminiService();
+
+// Force module refresh - 2025-01-27 15:30
+console.log('🔄 GeminiService module loaded at:', new Date().toISOString());
